@@ -64,7 +64,7 @@ mavenPublishing {
     pom {
         name.set("proofofhuman")
         description.set("Android / JVM SDK for the Decentralized Artificial Intelligence API — scan wallet addresses for human identity signals.")
-        url.set("https://github.com/Proof-of-Human-Network/sdk-android")
+        url.set("https://github.com/iamaihub/sdk-android")
         inceptionYear.set("2024")
 
         licenses {
@@ -80,12 +80,12 @@ mavenPublishing {
                 id.set("proofofhuman")
                 name.set("Decentralized Artificial Intelligence")
                 email.set("support@aist.exchange")
-                url.set("https://github.com/Proof-of-Human-Network")
+                url.set("https://github.com/iamaihub")
             }
         }
 
         scm {
-            url.set("https://github.com/Proof-of-Human-Network/sdk-android")
+            url.set("https://github.com/iamaihub/sdk-android")
             connection.set("scm:git:git://github.com/proofofhuman/proofofhuman-android.git")
             developerConnection.set("scm:git:ssh://github.com/proofofhuman/proofofhuman-android.git")
         }
