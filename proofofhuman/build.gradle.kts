@@ -21,7 +21,8 @@ dependencies {
     api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.3")
     implementation("com.google.code.gson:gson:2.10.1")
     // X25519 for public-job chat encryption (JCA lacks scalar→pubkey derivation).
-    implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
+    // 1.86: ML-KEM-768 on the Java 17 classpath (1.78 keeps it off this JDK).
+    implementation("org.bouncycastle:bcprov-jdk18on:1.86")
 
     testImplementation(kotlin("test"))
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.3")

@@ -651,12 +651,16 @@ class DAIClient(
         signingPublicKey: String,
         proof: String,
         rotationProof: String? = null,
+        encryptionPublicKey: String? = null,
+        mlkemPublicKey: String? = null,
     ): com.google.gson.JsonObject {
         val body = buildMap {
             put("address", address)
             put("signingPublicKey", signingPublicKey)
             put("proof", proof)
             rotationProof?.let { put("rotationProof", it) }
+            encryptionPublicKey?.let { put("encryptionPublicKey", it) }
+            mlkemPublicKey?.let { put("mlkemPublicKey", it) }
         }
         return request("POST", "/api/wallet/register-key", com.google.gson.JsonObject::class.java, body)
     }
@@ -664,7 +668,11 @@ class DAIClient(
     /** Register a [KeyPair] from [DAISigning.generateKeyPair]. */
     suspend fun registerKeyPair(keyPair: KeyPair, rotationProof: String? = null): com.google.gson.JsonObject {
         val proof = DAISigning.createSigningProof(keyPair.address, keyPair.signingPrivateKey)
-        return registerSigningKey(keyPair.address, keyPair.signingPublicKey, proof, rotationProof)
+        val chat = ChatCrypto.deriveEncryptionKeypair(keyPair.signingPrivateKey)
+        return registerSigningKey(
+            keyPair.address, keyPair.signingPublicKey, proof, rotationProof,
+            chat.publicKeyB64, chat.mlkemPublicKeyB64,
+        )
     }
 
     /** Fetch detailed information about the connected miner node. */
