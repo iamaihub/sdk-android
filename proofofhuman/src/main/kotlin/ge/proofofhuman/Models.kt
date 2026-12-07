@@ -1,5 +1,6 @@
 package ge.proofofhuman
 
+import com.google.gson.JsonElement
 import com.google.gson.annotations.SerializedName
 
 // ── Options ────────────────────────────────────────────────────────────────────
@@ -497,6 +498,12 @@ data class DAITx(
     val txHash: String? = null,
     val signature: String? = null,
     val signingPublicKey: String? = null,
+    /** Raw ML-DSA-65 public key, base64 (1952 bytes). Present on hybrid spends. */
+    val mldsaPublicKey: String? = null,
+    /** Raw ML-DSA-65 signature, base64 (3309 bytes), over the same tx hash. */
+    val mldsaSignature: String? = null,
+    /** OpenAPI 3 instruction. Null leaves the historical hash unchanged. */
+    val openapi: JsonElement? = null,
 )
 
 /** Result returned by [DAIClient.submitTransaction]. */

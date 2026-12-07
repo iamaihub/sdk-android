@@ -364,10 +364,15 @@ class DAIClient(
                 ?: throw DAIException.HttpException(402, "submitJob: privateKeyPem is required when budget > 0 — skill jobs always require a signed fee.")
             val minerInfo = getMinerInfo()
             val nonceInfo = getNonce(requester)
-            val (txHash, signature) = DAISigning.signJobPayment(
+            val payment = DAISigning.signJobPayment(
                 jobId, requester, minerInfo.minerAddress, maxBudget, nonceInfo.nonce, privateKeyPem
             )
-            jobBody["paymentTx"] = mapOf("txHash" to txHash, "signature" to signature)
+            jobBody["paymentTx"] = mapOf(
+                "txHash" to payment.txHash,
+                "signature" to payment.signature,
+                "mldsaSignature" to payment.mldsaSignature,
+                "mldsaPublicKey" to payment.mldsaPublicKey,
+            )
         }
 
         return request("POST", "/job", AskJobRef::class.java, jobBody)
@@ -391,7 +396,7 @@ class DAIClient(
 
         val minerInfo = getMinerInfo()
         val nonceInfo = getNonce(options.walletAddress)
-        val (txHash, signature) = DAISigning.signJobPayment(
+        val payment = DAISigning.signJobPayment(
             jobId, options.walletAddress, minerInfo.minerAddress, maxBudget, nonceInfo.nonce, options.privateKeyPem
         )
 
@@ -409,7 +414,12 @@ class DAIClient(
             "payload" to payload,
             "maxBudget" to maxBudget,
             "requesterAddress" to options.walletAddress,
-            "paymentTx" to mapOf("txHash" to txHash, "signature" to signature),
+            "paymentTx" to mapOf(
+                "txHash" to payment.txHash,
+                "signature" to payment.signature,
+                "mldsaSignature" to payment.mldsaSignature,
+                "mldsaPublicKey" to payment.mldsaPublicKey,
+            ),
         )
         options.dataset?.let { jobBody["dataset"] = it }
         if (options.route == false) jobBody["route"] = false
@@ -698,10 +708,11 @@ class DAIClient(
         keyPair: KeyPair,
         fee: Long = 0L,
         memo: String = "",
+        openapi: com.google.gson.JsonElement? = null,
     ): TxSubmitResult {
         val nonceResp = getNonce(from)
         val nextNonce = (nonceResp.pendingNonce ?: nonceResp.nonce) + 1
-        val tx        = DAISigning.buildTransfer(from, to, amountDai, nextNonce, fee, memo)
+        val tx        = DAISigning.buildTransfer(from, to, amountDai, nextNonce, fee, memo, openapi)
         val signed    = DAISigning.signTransaction(tx, keyPair)
         return submitTransaction(signed)
     }
