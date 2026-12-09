@@ -213,7 +213,10 @@ data class EstimateOptions(
     val dataset: String? = null,
     /** Fee currency ticker; null for DAI. Non-DAI fees are quoted off the live P2P book. */
     val currency: String? = null,
-    /** Output tokens to reserve (1..4096, default 512). Jobs cap output at 512 regardless. */
+    /**
+     * Output tokens to reserve. A positive integer up to 4096.
+     * Omitted, generation stops at 512.
+     */
     val maxOutputTokens: Int? = null,
     /** `false` skips skill/cascade routing, as on a job. */
     val route: Boolean = true,
@@ -222,6 +225,10 @@ data class EstimateOptions(
     val requesterAddress: String? = null,
     /** The `/job` payload address, if any (it sets the job fee floor). */
     val address: String? = null,
+    /** Rejected when larger than the loaded per-slot context. */
+    val contextTokens: Int? = null,
+    /** Stored program id. The node appends it to the compute prompt. */
+    val programId: String? = null,
 ) {
     internal fun toBody(prompt: String?): MutableMap<String, Any?> = mutableMapOf<String, Any?>().also { b ->
         if (!prompt.isNullOrEmpty()) b["prompt"] = prompt
@@ -234,6 +241,8 @@ data class EstimateOptions(
         dataset?.let { b["dataset"] = it }
         currency?.let { b["currency"] = it }
         maxOutputTokens?.let { b["maxOutputTokens"] = it }
+        contextTokens?.let { b["contextTokens"] = it }
+        programId?.let { b["programId"] = it }
         if (!route) b["route"] = false
         model?.let { b["model"] = it }
         requesterAddress?.let { b["requesterAddress"] = it }
@@ -362,6 +371,16 @@ data class ChatResult(
     val raw: com.google.gson.JsonObject? = null,
 )
 
+/** Exec runner spec. The node runs it outside the JavaScript skill sandbox. */
+data class ExecSpec(
+    val lang: String,
+    val entry: String,
+    val files: List<Map<String, String>>? = null,
+    val imageDigest: String? = null,
+    val limitMs: Long? = null,
+    val channelId: String? = null,
+)
+
 /** Options for submitting a paid compute job (user-specified model + dataset). */
 data class ComputeOptions(
     /** Which model to run, e.g. "qwen3-1.7b", "qwen3vl-2b". */
@@ -380,6 +399,13 @@ data class ComputeOptions(
     val attachments: List<ChatAttachment>? = null,
     /** When false, skip skill/task-cascade auto-routing on the miner. */
     val route: Boolean? = null,
+    val exec: ExecSpec? = null,
+    /** A positive integer up to 4096. Omitted, generation stops at 512. */
+    val maxOutputTokens: Int? = null,
+    /** Rejected when larger than the loaded per-slot context. */
+    val contextTokens: Int? = null,
+    /** Stored program id. The node appends it to the compute prompt. */
+    val programId: String? = null,
 )
 
 /** Installed HF datasets list. */

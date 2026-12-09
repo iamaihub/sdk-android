@@ -423,6 +423,17 @@ class DAIClient(
         )
         options.dataset?.let { jobBody["dataset"] = it }
         if (options.route == false) jobBody["route"] = false
+        options.exec?.let { spec ->
+            val exec = mutableMapOf<String, Any?>("lang" to spec.lang, "entry" to spec.entry)
+            spec.files?.let { exec["files"] = it }
+            spec.imageDigest?.let { exec["imageDigest"] = it }
+            spec.limitMs?.let { exec["limitMs"] = it }
+            spec.channelId?.let { exec["channelId"] = it }
+            jobBody["exec"] = exec
+        }
+        options.maxOutputTokens?.let { jobBody["maxOutputTokens"] = it }
+        options.contextTokens?.let { jobBody["contextTokens"] = it }
+        options.programId?.let { jobBody["programId"] = it }
 
         return request("POST", "/job", AskJobRef::class.java, jobBody)
     }
@@ -518,6 +529,67 @@ class DAIClient(
     suspend fun deleteDataset(datasetId: String): JsonObject {
         if (datasetId.isEmpty()) throw DAIException.HttpException(400, "deleteDataset: datasetId required")
         return request("DELETE", "/api/hf-dataset/${encode(datasetId)}", JsonObject::class.java)
+    }
+
+    /**
+     * Register a file that is already on the node. [path] is an absolute path
+     * on that machine. This method does not upload bytes.
+     * `POST /api/datasets` is local to the node.
+     */
+    suspend fun createDataset(
+        path: String,
+        title: String,
+        sensitivity: String,
+        description: String = "",
+        id: String? = null,
+        columns: List<String>? = null,
+        infohash: String? = null,
+    ): JsonObject {
+        if (path.isEmpty() || title.isEmpty() || sensitivity !in setOf("local", "leased", "public")) {
+            throw DAIException.HttpException(400, "createDataset: path, title, and sensitivity are required")
+        }
+        val body = mutableMapOf<String, Any?>(
+            "path" to path,
+            "title" to title,
+            "description" to description,
+            "sensitivity" to sensitivity,
+        )
+        id?.let { body["id"] = it }
+        columns?.let { body["columns"] = it }
+        infohash?.let { body["infohash"] = it }
+        return request("POST", "/api/datasets", JsonObject::class.java, body)
+    }
+
+    /**
+     * Rate a completed job. [stepId] is not inside the signature bytes.
+     * Stars 1 or 2 sign a penalty of 5. Any other star signs a penalty of 0.
+     */
+    suspend fun submitFeedback(
+        jobId: String,
+        stars: Int,
+        minerAddress: String,
+        keyPair: KeyPair,
+        comment: String? = null,
+        stepId: String? = null,
+        requesterAddress: String? = null,
+    ): JsonObject {
+        if (stars !in 1..5) {
+            throw DAIException.HttpException(400, "submitFeedback: stars must be 1-5")
+        }
+        val requester = requesterAddress?.takeIf { it.isNotEmpty() }
+            ?: DAISigning.deriveAddressFromSigningKey(keyPair.signingPublicKey)
+        val (bytes, penalty) = DAISigning.feedbackSignBytes(jobId, minerAddress, requester, stars)
+        val body = mutableMapOf<String, Any?>(
+            "stars" to stars,
+            "comment" to (comment ?: ""),
+            "requesterAddress" to requester,
+            "minerAddress" to minerAddress,
+            "penalty" to penalty,
+            "signature" to DAISigning.signData(bytes, keyPair.signingPrivateKey),
+            "signingPublicKey" to keyPair.signingPublicKey,
+        )
+        if (!stepId.isNullOrEmpty()) body["stepId"] = stepId
+        return request("POST", "/api/jobs/${encode(jobId)}/feedback", JsonObject::class.java, body)
     }
 
     /** Status of configured MCP servers and their tools. */

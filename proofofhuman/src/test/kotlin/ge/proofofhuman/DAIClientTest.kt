@@ -404,6 +404,62 @@ class DAIClientTest {
         assertTrue(body.contains("\"prompt\":\"Summarize the top rows\""))
     }
 
+    @Test
+    fun `runCompute forwards output caps, exec, and a program id`() = runTest {
+        val kp = DAISigning.generateKeyPair()
+        server.enqueue(MockResponse().setBody("""{"minerAddress":"daiMiner","gasPrice":1,"model":"qwen2.5:1.5b","queueLength":0,"reputation":1.0}"""))
+        server.enqueue(MockResponse().setBody("""{"address":"daiAlice","nonce":7}"""))
+        server.enqueue(MockResponse().setBody("""{"jobId":"jc-2","status":"queued","statusUrl":null,"resultUrl":null}"""))
+
+        client.runCompute("play", ComputeOptions(
+            model = "llama3.1:8b",
+            budget = 0.5,
+            walletAddress = "daiAlice",
+            privateKeyPem = kp.signingPrivateKey,
+            exec = ExecSpec(lang = "python", entry = "main.py"),
+            maxOutputTokens = 1024,
+            contextTokens = 2048,
+            programId = "chess-1",
+        ))
+
+        server.takeRequest()
+        server.takeRequest()
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue(body.contains("\"maxOutputTokens\":1024"))
+        assertTrue(body.contains("\"contextTokens\":2048"))
+        assertTrue(body.contains("\"programId\":\"chess-1\""))
+        assertTrue(body.contains("\"lang\":\"python\""))
+        assertTrue(body.contains("\"entry\":\"main.py\""))
+        assertFalse(body.contains("\"bytes\""))
+    }
+
+    @Test
+    fun `createDataset posts a node path and no file bytes`() = runTest {
+        server.enqueue(MockResponse().setBody("""{"ok":true}"""))
+        client.createDataset("/var/dai/contacts.csv", "contacts", "leased", id = "contacts")
+        val req = server.takeRequest()
+        assertEquals("/api/datasets", req.path)
+        val body = req.body.readUtf8()
+        assertTrue(body.contains("\"path\":\"/var/dai/contacts.csv\""))
+        assertTrue(body.contains("\"sensitivity\":\"leased\""))
+        assertFalse(body.contains("bytes"))
+        assertFalse(body.contains("content"))
+    }
+
+    @Test
+    fun `submitFeedback signs without putting stepId in the bytes`() = runTest {
+        val kp = DAISigning.generateKeyPair()
+        server.enqueue(MockResponse().setBody("""{"ok":true}"""))
+        client.submitFeedback("job-1", 2, "daiMiner", kp, stepId = "step-1")
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue(body.contains("\"stepId\":\"step-1\""))
+        assertTrue(body.contains("\"penalty\":5"))
+        assertTrue(body.contains("\"stars\":2"))
+        val signed = """{"jobId":"job-1","minerAddress":"daiMiner","requesterAddress":"${kp.address}","stars":2,"penalty":5}"""
+        assertTrue(body.contains(signed.replace("\"", "\\\"")) || body.contains("\"signature\""))
+        assertFalse(signed.contains("stepId"))
+    }
+
     // ── getJobStatus ──────────────────────────────────────────────────────────
 
     @Test

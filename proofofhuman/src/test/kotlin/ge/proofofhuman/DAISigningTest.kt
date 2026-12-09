@@ -4,7 +4,11 @@ import com.google.gson.JsonParser
 import java.security.MessageDigest
 import java.util.Base64
 import kotlin.test.Test
+import java.security.KeyFactory
+import java.security.Signature
+import java.security.spec.X509EncodedKeySpec
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
@@ -137,5 +141,49 @@ MC4CAQAwBQYDK2VwBCIEIBERERERERERERERERERERERERERERERERERERERERER
         val msg = "dai-mldsa65-v1-interop".toByteArray(Charsets.UTF_8)
         verifier.update(msg, 0, msg.size)
         assertTrue(verifier.verifySignature(nodeSig))
+    }
+
+    @Test
+    fun `openChannel signs the state hash and feedback leaves stepId out`() {
+        val kp = DAISigning.generateKeyPair()
+        val provider = "dai" + "ab".repeat(20)
+        val channelId = "cd".repeat(32)
+        val opened = DAISigning.openChannel(
+            ChannelOpen(channelId, 1_000_000_000L, provider, kp.address, "program", "chess-1", 500L),
+            kp,
+        )
+        assertEquals("channel-open", opened["type"])
+        assertEquals(0, opened["seq"])
+        assertEquals(0, opened["spent"])
+        assertEquals(DAISigning.EMPTY_RECEIPT_HASH, opened["receiptHash"])
+        assertEquals(kp.signingPublicKey, opened["signingPublicKey"])
+        assertEquals(1952, Base64.getDecoder().decode(opened["mldsaPublicKey"] as String).size)
+        assertEquals(3309, Base64.getDecoder().decode(opened["mldsaSignature"] as String).size)
+
+        val canonical = """{"v":1,"channelId":"$channelId","seq":0,"cap":1000000000,"spent":0,"receiptHash":"${DAISigning.EMPTY_RECEIPT_HASH}","provider":"$provider","requester":"${kp.address}","subject":{"kind":"program","id":"chess-1"},"expires":500}"""
+        val digest = MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val pubBytes = Base64.getDecoder().decode(
+            kp.signingPublicKey.lines().filter { !it.startsWith("-----") }.joinToString(""),
+        )
+        val pub = KeyFactory.getInstance("Ed25519").generatePublic(X509EncodedKeySpec(pubBytes))
+        fun verify(message: String): Boolean {
+            val sig = Signature.getInstance("Ed25519")
+            sig.initVerify(pub)
+            sig.update(message.toByteArray(Charsets.UTF_8))
+            return sig.verify(Base64.getDecoder().decode(opened["signature"] as String))
+        }
+        assertTrue(verify(digest))
+        assertFalse(verify(canonical))
+
+        val (low, penalty) = DAISigning.feedbackSignBytes("job-1", "daiMiner", "daiRequester", 2)
+        assertEquals(5, penalty)
+        assertFalse(low.contains("stepId"))
+        assertEquals(
+            """{"jobId":"job-1","minerAddress":"daiMiner","requesterAddress":"daiRequester","stars":2,"penalty":5}""",
+            low,
+        )
+        val (_, neutral) = DAISigning.feedbackSignBytes("job-1", "daiMiner", "daiRequester", 3)
+        assertEquals(0, neutral)
     }
 }

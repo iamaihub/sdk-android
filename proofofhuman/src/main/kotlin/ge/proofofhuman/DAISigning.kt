@@ -23,6 +23,17 @@ import org.bouncycastle.crypto.signers.MLDSASigner
  * Key format: PKCS8 PEM private key, SPKI PEM public key — matching the DAI node
  * and the JS/Python SDKs.
  */
+/** Fields for a channel-open. Cap is μDAI. */
+data class ChannelOpen(
+    val channelId: String,
+    val cap: Long,
+    val provider: String,
+    val requester: String,
+    val subjectKind: String,
+    val subjectId: String,
+    val expires: Long,
+)
+
 object DAISigning {
 
     private val MLDSA_INFO = "dai-mldsa65-v1".toByteArray()
@@ -138,6 +149,66 @@ object DAISigning {
             signature = signature,
             mldsaSignature = Base64.getEncoder().encodeToString(sig),
             mldsaPublicKey = Base64.getEncoder().encodeToString(pk),
+        )
+    }
+
+    /** sha256 of the empty string. A channel open uses this receipt hash. */
+    const val EMPTY_RECEIPT_HASH = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
+    private fun sha256Hex(text: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    private fun isDaiAddress(value: String): Boolean =
+        value.length == 43 && value.startsWith("dai") && value.drop(3).all { it in '0'..'9' || it in 'a'..'f' }
+
+    /**
+     * UTF-8 JSON the requester signs. stepId is not in these bytes.
+     * Stars 1 or 2 set penalty 5. Any other star sets penalty 0.
+     */
+    fun feedbackSignBytes(jobId: String, minerAddress: String, requesterAddress: String, stars: Int): Pair<String, Int> {
+        val penalty = if (stars == 1 || stars == 2) 5 else 0
+        val bytes = """{"jobId":"${jsonEscape(jobId)}","minerAddress":"${jsonEscape(minerAddress)}","requesterAddress":"${jsonEscape(requesterAddress)}","stars":$stars,"penalty":$penalty}"""
+        return bytes to penalty
+    }
+
+    /**
+     * Build a channel-open ledger transition.
+     * There is no HTTP open route. The requester signs the SHA-256 hex of the
+     * canonical state JSON, not the JSON. Open is seq 0, spent 0, and the empty receipt hash.
+     */
+    fun openChannel(input: ChannelOpen, keyPair: KeyPair): Map<String, Any> {
+        require(input.channelId.length == 64 && input.channelId.all { it in '0'..'9' || it in 'a'..'f' }) {
+            "channelId must be 64 hex characters"
+        }
+        require(input.cap >= 1) { "cap must be an integer" }
+        require(input.expires >= 1) { "expires must be an integer" }
+        require(isDaiAddress(input.provider)) { "provider is not a dai address" }
+        require(isDaiAddress(input.requester)) { "requester is not a dai address" }
+        require(input.provider != input.requester) { "provider and requester are the same" }
+        require(input.subjectKind.isNotEmpty() && input.subjectId.isNotEmpty()) { "subject is required" }
+        require(deriveAddressFromSigningKey(keyPair.signingPublicKey) == input.requester) {
+            "requester does not match the signing key"
+        }
+        val canonical = """{"v":1,"channelId":"${input.channelId}","seq":0,"cap":${input.cap},"spent":0,"receiptHash":"$EMPTY_RECEIPT_HASH","provider":"${input.provider}","requester":"${input.requester}","subject":{"kind":"${jsonEscape(input.subjectKind)}","id":"${jsonEscape(input.subjectId)}"},"expires":${input.expires}}"""
+        val signed = signHybrid(sha256Hex(canonical), keyPair.signingPrivateKey)
+        return linkedMapOf(
+            "type" to "channel-open",
+            "v" to 1,
+            "channelId" to input.channelId,
+            "seq" to 0,
+            "cap" to input.cap,
+            "spent" to 0,
+            "receiptHash" to EMPTY_RECEIPT_HASH,
+            "provider" to input.provider,
+            "requester" to input.requester,
+            "subject" to mapOf("kind" to input.subjectKind, "id" to input.subjectId),
+            "expires" to input.expires,
+            "signingPublicKey" to keyPair.signingPublicKey,
+            "signature" to signed.signature,
+            "mldsaSignature" to signed.mldsaSignature,
+            "mldsaPublicKey" to signed.mldsaPublicKey,
         )
     }
 
