@@ -120,7 +120,7 @@ val result = dai.pollJobResult(ref.jobId)
 println(result.output)
 ```
 
-`runCompute` also sends `exec`, `maxOutputTokens`, `contextTokens`, and `programId` when they are set. An omitted `maxOutputTokens` stops at 512. An explicit value goes up to 4096. The node appends `programId` to the prompt so the cascade starts with program-launch. `DAISigning.openChannel` builds a `channel-open` transition and signs the SHA-256 hex of the canonical state. There is no HTTP open route. `createDataset` posts a path that already exists on the node and does not upload the file. `submitFeedback` signs Ed25519 feedback. `stepId` stays outside those bytes. Stars 1 or 2 sign penalty 5.
+`runCompute` also sends `exec`, `maxOutputTokens`, `contextTokens`, and `programId` when they are set. An omitted `maxOutputTokens` stops at 512. An explicit value goes up to 4096. The node appends `programId` to the prompt so the cascade starts with program-launch. When the job names a shared file, the node also adds that file's text to the prompt. `DAISigning.openChannel` builds a `channel-open` transition and signs the SHA-256 hex of the canonical state. There is no HTTP open route. `createDataset` posts a path that already exists on the node and does not upload the file. `submitFeedback` signs Ed25519 feedback. `stepId` stays outside those bytes. Stars 1 or 2 sign penalty 5.
 
 Before either of these will work, the wallet's signing key must be registered
 with the node once via `registerSigningKey(...)` — the node has no way to
@@ -432,6 +432,15 @@ Requires `signing.key`, `signing.password`, `mavenCentralUsername`, and `mavenCe
 in `~/.gradle/gradle.properties`.
 
 ---
+
+
+## Spaces, programs, files, and Daipers
+
+A Daiper is a person who builds a decentralized AI-powered app on DAI (a DAI-app-er). The people in the app are DAI wallet addresses. The owner of a node is the admin of that node's space. A visitor is another address, and the owner sets what the visitor can do.
+
+This SDK sends `programId` on a compute job. The node appends that id to the prompt, and a named program starts the cascade at program-launch. A document program and a shared file open as a page (HTML, Markdown, text, or PDF). A program that runs stays on the owner's computer, and chat on that node can use what it exposes. When a job names a shared file, the node adds that file's text to the prompt, up to 6000 characters across the related files.
+
+The space is the first-person world on the device that runs the node. Public inventory travels with the person. The private chest stays at the owner's spawn. The miner docs sections are Daipers, Space, File sharing, and Programs.
 
 ## License
 
